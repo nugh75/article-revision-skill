@@ -85,7 +85,7 @@ find_first_csl() {
 
 docx_body_has_text() {
   local docx="$1"
-  local text body
+  local count
 
   [[ -s "$docx" ]] || return 1
   if ! command -v unzip &>/dev/null; then
@@ -93,13 +93,13 @@ docx_body_has_text() {
     return 0
   fi
 
-  text="$(unzip -p "$docx" word/document.xml 2>/dev/null \
+  # Stream through sed/grep: bash ${var//pat/} is too slow on large bodies.
+  # grep -c (not -q) reads all input, so pipefail never sees a SIGPIPE.
+  count="$({ unzip -p "$docx" word/document.xml 2>/dev/null \
     | sed -E 's/<[^>]+>/ /g' \
-    | tr -s '[:space:]' ' ' || true)"
-  body="${text//Bibliography/}"
-  body="${body//References/}"
-  body="${body//Bibliografia/}"
-  [[ "$body" =~ [[:alnum:]] ]]
+    | sed -E 's/Bibliography|References|Bibliografia//g' \
+    | grep -c '[[:alnum:]]'; } || true)"
+  [[ "${count:-0}" -gt 0 ]]
 }
 
 # Projects may coordinate export + ledger + cloud through one entry point.
